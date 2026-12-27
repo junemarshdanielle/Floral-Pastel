@@ -175,6 +175,7 @@ const state = {
  stickers:[], selected:null, bouquet:false, bouquetFlowers:[], vessel:'ceramic', vase:'#d9c4b1', layout:'classic'
 };
 let history=[], future=[], drag=null;
+const DEFAULTS=JSON.parse(JSON.stringify(state));
 function snapshot(){history.push(JSON.stringify(state));if(history.length>40)history.shift();future=[]}
 function restore(s){const parsed=JSON.parse(s);Object.keys(state).forEach(k=>delete state[k]);Object.assign(state,parsed);renderAll()}
 function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2400)}
@@ -229,9 +230,21 @@ function renderAll(){updateLetter();$('#bouquetToggle').checked=state.bouquet;$(
 function showStudio(){location.hash='studio';$('#home').style.display='none';$('#recipient').style.display='none';$('#studio').style.display='block';renderAll();window.scrollTo(0,0)}
 function showHome(){location.hash='';$('#home').style.display='block';$('#studio').style.display='none';$('#recipient').style.display='none';window.scrollTo(0,0)}
 function dataForShare(){return {...state,selected:null}}
-function encodeState(){const bytes=new TextEncoder().encode(JSON.stringify(dataForShare()));let bin='';bytes.forEach(b=>bin+=String.fromCharCode(b));return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+const b64u=bytes=>{let bin='';bytes.forEach(b=>bin+=String.fromCharCode(b));return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const unb64u=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
+const pipe=async(bytes,stream)=>new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+const short=n=>n.replace(/\.png$/,'').replace(/^botanical-/,'~').replace(/^flower-/,'!');
+const long=n=>n.replace(/^~/,'botanical-').replace(/^!/,'flower-')+'.png';
+function pack(data){const o={};for(const k in data){if(k!=='selected'&&JSON.stringify(data[k])!==JSON.stringify(DEFAULTS[k]))o[k]=data[k]}
+if(o.stickers)o.stickers=o.stickers.map(s=>[short(s.src),Math.round(s.x*10)/10,Math.round(s.y*10)/10,Math.round(s.size),Math.round(s.rot)]);
+if(o.bouquetFlowers)o.bouquetFlowers=o.bouquetFlowers.map(short);return o}
+function unpack(o){const d=Object.assign(JSON.parse(JSON.stringify(DEFAULTS)),o);
+if(o.stickers)d.stickers=o.stickers.map(([n,x,y,size,rot])=>({src:long(n),x,y,size,rot}));
+if(o.bouquetFlowers)d.bouquetFlowers=o.bouquetFlowers.map(long);return d}
+async function encodeState(){const bytes=new TextEncoder().encode(JSON.stringify(pack(dataForShare())));return b64u(await pipe(bytes,new CompressionStream('deflate-raw')))}
+async function decodeShort(str){try{const bytes=await pipe(unb64u(str),new DecompressionStream('deflate-raw'));return unpack(JSON.parse(new TextDecoder().decode(bytes)))}catch(e){return null}}
 function decodeState(str){try{let s=str.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const bin=atob(s);const bytes=Uint8Array.from(bin,c=>c.charCodeAt(0));return JSON.parse(new TextDecoder().decode(bytes))}catch(e){return null}}
-function share(){const encoded=encodeState();const url=location.href.split('#')[0]+'#letter='+encoded;if(url.length>18000){toast('This letter has many decorations. Remove a few flowers to make a shorter link.');return}navigator.clipboard?.writeText(url).then(()=>toast('Your letter link is copied. Ready to send!')).catch(()=>prompt('Copy your letter link:',url));}
+async function share(){const encoded=await encodeState();const url=location.href.split('#')[0]+'#l='+encoded;if(url.length>18000){toast('This letter has many decorations. Remove a few flowers to make a shorter link.');return}navigator.clipboard?.writeText(url).then(()=>toast('Your letter link is copied. Ready to send!')).catch(()=>prompt('Copy your letter link:',url));}
 function showRecipient(data){Object.assign(state,data);state.borderStyle=state.borderStyle||'classic';state.titleFont=state.titleFont||'Great Vibes';updateLetter();$('#home').style.display='none';$('#studio').style.display='none';$('#recipient').style.display='block';const copy=$('#letter').cloneNode(true);copy.id='sharedLetter';copy.style.width='min(100%,570px)';copy.style.minHeight='620px';copy.querySelectorAll('.placed').forEach(e=>e.classList.remove('selected'));$('#recipientLetter').innerHTML='';$('#recipientLetter').appendChild(copy);$('#recipientBouquet').classList.toggle('on',state.bouquet);$('#recipientBouquet .vase').style.background=state.vase;$('#recipientBouquet .vase').className='vase vessel-'+(state.vessel||'ceramic');const stems=$('#recipientStems');stems.innerHTML='';(state.bouquetFlowers||[]).forEach((src,i)=>{const img=document.createElement('img');img.src='assets/'+src;const spread=(i-(state.bouquetFlowers.length-1)/2)*17;img.style.left=(24+spread)+'px';img.style.transform=`rotate(${spread*.55}deg)`;stems.appendChild(img)});window.scrollTo(0,0)}
 $('#start').onclick=showStudio;$('#topCreate').onclick=showStudio;$('#navCreate').onclick=e=>{e.preventDefault();showStudio()};$('#backHome').onclick=showHome;$('#shareTop').onclick=share;$('#share').onclick=share;$('#makeYourOwn').onclick=()=>{Object.keys(state).forEach(k=>delete state[k]);Object.assign(state,JSON.parse(JSON.stringify(defaultState)));history=[];future=[];showStudio()};
 
@@ -248,7 +261,7 @@ $('#remove').onclick=()=>{if(state.selected!==null){snapshot();state.stickers.sp
 $('#letter').onclick=e=>{if(e.target.id==='letter'||e.target.classList.contains('letter-stickers')){state.selected=null;selectionUI();renderStickers()}};
 $('#undo').onclick=()=>{if(history.length){future.push(JSON.stringify(state));restore(history.pop())}else toast('Nothing to undo yet.')};$('#redo').onclick=()=>{if(future.length){history.push(JSON.stringify(state));restore(future.pop())}else toast('Nothing to redo yet.')};
 $('#clearStickers').onclick=()=>{snapshot();state.stickers=[];state.selected=null;updateLetter();selectionUI()};$('#print').onclick=()=>window.print();$('#saveDraft').onclick=()=>{localStorage.setItem('petalDraft',JSON.stringify(dataForShare()));toast('Your draft is saved on this device.')};
-function init(){const hash=location.hash;if(hash.startsWith('#letter=')){const data=decodeState(hash.slice(8));if(data){showRecipient(data);return}else toast('This letter link could not be opened.')}if(hash==='#studio'){showStudio();return}const saved=localStorage.getItem('petalDraft');if(saved){try{Object.assign(state,JSON.parse(saved))}catch(e){}}showHome()}
+async function init(){const hash=location.hash;if(hash.startsWith('#l=')){const data=await decodeShort(hash.slice(3));if(data){showRecipient(data);return}else toast('This letter link could not be opened.')}if(hash.startsWith('#letter=')){const data=decodeState(hash.slice(8));if(data){showRecipient(data);return}else toast('This letter link could not be opened.')}if(hash==='#studio'){showStudio();return}const saved=localStorage.getItem('petalDraft');if(saved){try{Object.assign(state,JSON.parse(saved))}catch(e){}}showHome()}
 window.addEventListener('hashchange',()=>{if(location.hash==='#studio')showStudio();else if(!location.hash)showHome()});
 init();
 </script>
