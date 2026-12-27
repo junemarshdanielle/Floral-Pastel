@@ -389,7 +389,7 @@ redraw();
 (()=>{
 // Paste your two Supabase values between the quotes
 const SUPA_URL='https://fwlhuigwburlxjsyhmwe.supabase.co';
-const SUPA_KEY='';
+const SUPA_KEY='sb_publishable_eIq-JZU-O9l9-VI-jiWByw_fcJyOLvc';
 const db=SUPA_URL&&SUPA_KEY&&window.supabase?supabase.createClient(SUPA_URL,SUPA_KEY):null;
 const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
 const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){toast('This browser’s storage is full.');return false}};
@@ -494,12 +494,12 @@ if(!location.hash){const h=document.createElement('section');h.id='ppHome';h.inn
 <style>
 .tb{width:100%;box-sizing:border-box;display:flex;align-items:center;justify-content:center;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.35;padding:12% 10%;min-height:2.6em;color:#594b43;background:#fffaf0;border:1.5px solid #b8978a}
 .tb-none{background:none;border:0}.tb-rounded{border-radius:22px}.tb-oval{border-radius:50%;padding:18% 14%}.tb-arch{border-radius:999px 999px 10px 10px;padding-top:28%}.tb-note{background:#f7e8b9;border:0;box-shadow:2px 6px 12px #0002}.tb-stitch{border:2px dashed #c98591;outline:6px solid #fffaf0;margin:6px}.tb-bubble{border-radius:30px 30px 30px 2px}.tb-ticket{border:3px double #796255;clip-path:polygon(8% 0,92% 0,100% 18%,100% 82%,92% 100%,8% 100%,0 82%,0 18%)}.tb-banner{background:#f0d9dc;border:0;clip-path:polygon(0 0,100% 0,92% 50%,100% 100%,0 100%,8% 50%)}.tb-tag{border:0;background:#e3c9a3;clip-path:polygon(14% 0,100% 0,100% 100%,14% 100%,0 50%);padding-left:18%}
-.subtabs{display:flex;gap:5px;margin-bottom:10px}.subtabs button{flex:1}.subtabs .on{background:#765e52;color:#fff}.xg{max-height:380px;overflow:auto}.xg h4{font:16px 'DM Serif Display',serif;margin:10px 0 6px}.xg .sticker-grid{max-height:none}.xg img{max-width:100%;max-height:100%;object-fit:contain}
+.subtabs{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}.subtabs button{flex:1}.subtabs .on{background:#765e52;color:#fff}.xg{max-height:380px;overflow:auto}.xg h4{font:16px 'DM Serif Display',serif;margin:10px 0 6px}.xg .sticker-grid{max-height:none}.xg img{max-width:100%;max-height:100%;object-fit:contain}
 </style>
 <script>
 (()=>{
-const SETS={"flower": 37, "scrap": 64, "mix": 69, "envelope": 20, "washi": 32, "vase": 12, "stamp": 101};
-const TABS={Flowers:[['flower','More flowers']],Stickers:[['washi','Washi tape'],['scrap','Vintage scraps'],['mix','Scrapbook'],['envelope','Envelopes & post'],['vase','Flower vases']],Stamps:[['stamp','Stamps']]};
+const SETS=Object.assign({"flower": 37, "scrap": 64, "mix": 69, "envelope": 20, "washi": 32, "vase": 12, "stamp": 101},{hamster:53});
+const TABS={Flowers:[['flower','More flowers']],Stickers:[['washi','Washi tape'],['scrap','Vintage scraps'],['mix','Scrapbook'],['envelope','Envelopes & post'],['vase','Flower vases']],Stamps:[['stamp','Stamps']],Hamsters:[['hamster','Hamsters']]};
 const add=(src,size)=>{snapshot();state.stickers.push({src,x:25,y:35,size,rot:0});state.selected=state.stickers.length-1;updateLetter();selectionUI()};
 function show(c,name){
  const grid=c.querySelector(':scope > .sticker-grid'),rand=$('#randomFlower');
