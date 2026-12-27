@@ -238,11 +238,18 @@ const unb64u=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='='
 const pipe=async(bytes,stream)=>new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
 const short=n=>n.startsWith('https:')?n.replace('https://res.cloudinary.com/','^'):n.replace(/\.png$/,'').replace(/^botanical-/,'~').replace(/^flower-/,'!');
 const long=n=>n.startsWith('^')?'https://res.cloudinary.com/'+n.slice(1):n.replace(/^~/,'botanical-').replace(/^!/,'flower-')+'.png';
+// keep only the points that shape a line, then store the small steps between them
+function thin(p,tol){const pts=[];for(let i=0;i<p.length;i+=2)pts.push([p[i],p[i+1]]);
+const run=a=>{if(a.length<3)return a;const[x1,y1]=a[0],[x2,y2]=a[a.length-1],dx=x2-x1,dy=y2-y1;let far=0,at=0;for(let i=1;i<a.length-1;i++){const[x,y]=a[i],t=Math.max(0,Math.min(1,((x-x1)*dx+(y-y1)*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(x-x1-t*dx,y-y1-t*dy);if(d>far){far=d;at=i}}return far>tol?run(a.slice(0,at+1)).slice(0,-1).concat(run(a.slice(at))):[a[0],a[a.length-1]]};return run(pts)}
+const squash=p=>{let px=0,py=0;return thin(p,5).map(([x,y])=>{x=Math.round(x/3);y=Math.round(y/3);const s=(x-px).toString(36)+','+(y-py).toString(36);px=x;py=y;return s}).join(';')};
+const stretch=s=>{let x=0,y=0;return s.split(';').flatMap(q=>{const[a,b]=q.split(',').map(v=>parseInt(v,36));x+=a;y+=b;return[x*3,y*3]})};
 function pack(data){const o={};for(const k in data){if(k!=='selected'&&JSON.stringify(data[k])!==JSON.stringify(DEFAULTS[k]))o[k]=data[k]}
 if(o.strokes&&!o.strokes.length)delete o.strokes;
+if(o.strokes)o.strokes=o.strokes.map(([b,c,z,p])=>[b,c,z,squash(p)]);
 if(o.stickers)o.stickers=o.stickers.map(s=>[short(s.src),Math.round(s.x*10)/10,Math.round(s.y*10)/10,Math.round(s.size),Math.round(s.rot),...(s.shape?[s.shape]:[])]);
 if(o.bouquetFlowers)o.bouquetFlowers=o.bouquetFlowers.map(short);return o}
 function unpack(o){const d=Object.assign(JSON.parse(JSON.stringify(DEFAULTS)),o);
+if(o.strokes)d.strokes=o.strokes.map(([b,c,z,p])=>[b,c,z,typeof p==='string'?stretch(p):p]);
 if(o.stickers)d.stickers=o.stickers.map(([n,x,y,size,rot,shape])=>({src:long(n),x,y,size,rot,shape}));
 if(o.bouquetFlowers)d.bouquetFlowers=o.bouquetFlowers.map(long);return d}
 async function encodeState(){const bytes=new TextEncoder().encode(JSON.stringify(pack(dataForShare())));return b64u(await pipe(bytes,new CompressionStream('deflate-raw')))}
@@ -339,7 +346,14 @@ library.forEach((src,i)=>{const d=document.createElement('div');d.innerHTML='<bu
 d.firstChild.onclick=()=>{snapshot();state.stickers.push({src,x:30,y:35,size:150,rot:0});state.selected=state.stickers.length-1;updateLetter();selectionUI()};
 d.lastChild.onclick=()=>{library.splice(i,1);keep();showUploads(c)};c.querySelector('.up-grid').appendChild(d)});shapeBar(c)}
 q('#upFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const img=new Image();img.onload=()=>{const k=Math.min(1,600/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);library.unshift(c.toDataURL('image/webp',.8));library=library.slice(0,12);keep();tab('upload');URL.revokeObjectURL(img.src)};img.onerror=()=>toast('That picture could not be opened.');img.src=URL.createObjectURL(f);e.target.value=''};
-q('#savePic').onclick=async()=>{if(!window.htmlToImage){toast('Saving is not ready. Check your internet and reload.');return}const sel=state.selected;state.selected=null;updateLetter();try{const url=await htmlToImage.toPng(letter,{pixelRatio:2});const a=document.createElement('a');a.href=url;a.download='my-letter.png';a.click()}catch(e){toast('Could not save the picture on this browser.')}state.selected=sel;updateLetter()};
+// the picture needs the web fonts packed inside it, or the browser swaps in default ones
+async function fontCSS(node){const used=new Set([node,...node.querySelectorAll('*')].map(e=>getComputedStyle(e).fontFamily.split(',')[0].replace(/["']/g,'').trim()));
+const chars=[...new Set(node.textContent+node.textContent.toUpperCase())].map(c=>c.codePointAt(0));
+const link=document.querySelector('link[href*="fonts.googleapis.com/css"]');const css=await (await fetch(link.href)).text();
+const faces=(css.match(/@font-face\s*{[^}]*}/g)||[]).filter(f=>{const fam=(f.match(/font-family:\s*['"]?([^;'"]+)/)||[])[1];if(!used.has(fam))return false;const range=(f.match(/unicode-range:\s*([^;}]+)/)||[])[1];
+return !range||range.split(',').some(r=>{const[a,b]=r.trim().slice(2).split('-'),lo=parseInt(a.replace(/\?/g,'0'),16),hi=parseInt((b||a).replace(/\?/g,'F'),16);return chars.some(c=>c>=lo&&c<=hi)})});
+return (await Promise.all(faces.map(async f=>{const url=f.match(/url\(([^)]+)\)/)[1].replace(/["']/g,''),blob=await (await fetch(url)).blob();const data=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(blob)});return f.replace(/url\([^)]+\)/,'url('+data+')')}))).join('\n')}
+q('#savePic').onclick=async()=>{if(!window.htmlToImage){toast('Saving is not ready. Check your internet and reload.');return}const sel=state.selected;state.selected=null;updateLetter();try{await document.fonts.ready;const fontEmbedCSS=await fontCSS(letter);const url=await htmlToImage.toPng(letter,{pixelRatio:2,fontEmbedCSS});const a=document.createElement('a');a.href=url;a.download='my-letter.png';a.click()}catch(e){toast('Could not save the picture on this browser.')}state.selected=sel;updateLetter()};
 let mv=null,pick=null;
 function arrange(how){const up=how==='front'||how==='up';if(!pick){toast('Tap a flower, picture, line or the basket first.');return}
 if(pick.t==='b'){snapshot();state.bqFront=up}else{const list=pick.t==='s'?state.stickers:state.strokes||[],i=pick.i;if(!list[i])return;snapshot();
