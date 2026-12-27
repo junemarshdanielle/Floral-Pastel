@@ -236,8 +236,8 @@ function dataForShare(){return {...state,selected:null}}
 const b64u=bytes=>{let bin='';bytes.forEach(b=>bin+=String.fromCharCode(b));return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const unb64u=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
 const pipe=async(bytes,stream)=>new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
-const short=n=>n.startsWith('https:')?n:n.replace(/\.png$/,'').replace(/^botanical-/,'~').replace(/^flower-/,'!');
-const long=n=>n.startsWith('https:')?n:n.replace(/^~/,'botanical-').replace(/^!/,'flower-')+'.png';
+const short=n=>n.startsWith('https:')?n.replace('https://res.cloudinary.com/','^'):n.replace(/\.png$/,'').replace(/^botanical-/,'~').replace(/^flower-/,'!');
+const long=n=>n.startsWith('^')?'https://res.cloudinary.com/'+n.slice(1):n.replace(/^~/,'botanical-').replace(/^!/,'flower-')+'.png';
 function pack(data){const o={};for(const k in data){if(k!=='selected'&&JSON.stringify(data[k])!==JSON.stringify(DEFAULTS[k]))o[k]=data[k]}
 if(o.strokes&&!o.strokes.length)delete o.strokes;
 if(o.stickers)o.stickers=o.stickers.map(s=>[short(s.src),Math.round(s.x*10)/10,Math.round(s.y*10)/10,Math.round(s.size),Math.round(s.rot)]);
@@ -256,7 +256,8 @@ if(!CLOUD_NAME||!UPLOAD_PRESET){toast('Photo links are not set up yet. Use Save 
 toast('Uploading your photos…');const done={};
 try{for(const s of photos){if(!done[s.src]){const f=new FormData();f.append('file',s.src);f.append('upload_preset',UPLOAD_PRESET);const r=await fetch('https://api.cloudinary.com/v1_1/'+CLOUD_NAME+'/image/upload',{method:'POST',body:f});const j=await r.json();if(!r.ok||!j.secure_url)throw 0;done[s.src]=j.secure_url}s.src=done[s.src]}}catch(e){toast('A photo could not be uploaded. Please try again.');return false}
 updateLetter();return true}
-async function share(){if(!await hostPhotos())return;const encoded=await encodeState();const url=location.href.split('#')[0]+'#l='+encoded;if(url.length>18000){toast('This letter has many decorations. Remove a few flowers to make a shorter link.');return}navigator.clipboard?.writeText(url).then(()=>toast('Your letter link is copied. Ready to send!')).catch(()=>prompt('Copy your letter link:',url));}
+async function share(){let skip=false;if(state.stickers.some(s=>s.src.startsWith('data:'))&&(!CLOUD_NAME||!UPLOAD_PRESET)){if(!confirm('Photo links are not set up yet. Create a link WITHOUT your photos?'))return;skip=true}else if(!await hostPhotos())return;
+const all=state.stickers;if(skip)state.stickers=all.filter(s=>!s.src.startsWith('data:'));const pending=encodeState();state.stickers=all;const encoded=await pending;const url=location.href.split('#')[0]+'#l='+encoded;if(url.length>18000){toast('This letter has many decorations. Remove a few flowers to make a shorter link.');return}navigator.clipboard?.writeText(url).then(()=>toast('Your letter link is copied. Ready to send!')).catch(()=>prompt('Copy your letter link:',url));}
 function showRecipient(data){Object.assign(state,data);state.borderStyle=state.borderStyle||'classic';state.titleFont=state.titleFont||'Great Vibes';updateLetter();$('#home').style.display='none';$('#studio').style.display='none';$('#recipient').style.display='block';const copy=$('#letter').cloneNode(true);copy.id='sharedLetter';copy.style.width='min(100%,570px)';copy.style.minHeight='620px';copy.querySelectorAll('.placed').forEach(e=>e.classList.remove('selected'));$('#recipientLetter').innerHTML='';$('#recipientLetter').appendChild(copy);$('#recipientBouquet').classList.toggle('on',state.bouquet);$('#recipientBouquet .vase').style.background=state.vase;$('#recipientBouquet .vase').className='vase vessel-'+(state.vessel||'ceramic');const stems=$('#recipientStems');stems.innerHTML='';(state.bouquetFlowers||[]).forEach((src,i)=>{const img=document.createElement('img');img.src='assets/'+src;const spread=(i-(state.bouquetFlowers.length-1)/2)*17;img.style.left=(24+spread)+'px';img.style.transform=`rotate(${spread*.55}deg)`;stems.appendChild(img)});window.scrollTo(0,0)}
 $('#start').onclick=showStudio;$('#topCreate').onclick=showStudio;$('#navCreate').onclick=e=>{e.preventDefault();showStudio()};$('#backHome').onclick=showHome;$('#shareTop').onclick=share;$('#share').onclick=share;$('#makeYourOwn').onclick=()=>{Object.keys(state).forEach(k=>delete state[k]);Object.assign(state,JSON.parse(JSON.stringify(defaultState)));history=[];future=[];showStudio()};
 
@@ -282,6 +283,7 @@ init();
 #drawCanvas,#letter canvas.ink,#recipientLetter canvas.ink{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:50}
 #letter #drawCanvas.on{pointer-events:auto;touch-action:none;cursor:crosshair}
 .letter-stickers{z-index:10}.selecting{touch-action:none;cursor:move}.selecting .preview-bouquet{pointer-events:auto;touch-action:none;cursor:grab}
+.up-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}.up-grid div{position:relative}.up-grid button{width:100%;border:1px solid #e8dfd4;border-radius:10px;background:#fffdf8;padding:4px}.up-grid img{width:100%;height:64px;object-fit:contain}.up-grid .del{position:absolute;top:-4px;right:-4px;width:20px;height:20px;padding:0;border-radius:50%}.layer-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .draw-bar{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;margin-top:14px;font-size:11px}
 .draw-bar button.active{border:2px solid #bd8790}
 </style>
@@ -289,7 +291,7 @@ init();
 (()=>{
 const BR={pen:['🖊️ Pen',1,1],pencil:['✏️ Pencil',.55,.75],marker:['🖍️ Marker',2.2,.9],highlighter:['🟨 Highlighter',4,.3],brush:['🖌️ Brush',2,1],calligraphy:['✒️ Calligraphy',1.8,1],crayon:['🖍 Crayon',2.4,.8],spray:['💨 Spray',4,.7],eraser:['🧽 Eraser',4,1]};
 let brush='pen',drawing=false,cur=null;
-function paint(cv,strokes){const w=cv.parentElement.clientWidth,h=cv.parentElement.clientHeight,d=window.devicePixelRatio||1;if(!w)return;const pb=cv.parentElement.querySelector('.preview-bouquet'),m=state.bq||[0,0];if(pb)pb.style.translate=(m[0]*w/1000)+'px '+(m[1]*w/1000)+'px';cv.width=w*d;cv.height=h*d;const c=cv.getContext('2d');c.scale(d*w/1000,d*w/1000);c.lineCap=c.lineJoin='round';
+function paint(cv,strokes){const w=cv.parentElement.clientWidth,h=cv.parentElement.clientHeight,d=window.devicePixelRatio||1;if(!w)return;const pb=cv.parentElement.querySelector('.preview-bouquet'),m=state.bq||[0,0];if(pb)pb.style.zIndex=state.bqFront?20:1;cv.style.zIndex=state.inkBack&&!cv.classList.contains('on')?5:50;if(pb)pb.style.translate=(m[0]*w/1000)+'px '+(m[1]*w/1000)+'px';cv.width=w*d;cv.height=h*d;const c=cv.getContext('2d');c.scale(d*w/1000,d*w/1000);c.lineCap=c.lineJoin='round';
 (strokes||[]).forEach(([b,col,size,p])=>{const[,mul,alpha]=BR[b]||BR.pen,W=size*mul*1.7;let seed=p.length*7+3;const rnd=()=>(seed=(seed*16807+11)%2147483647)/2147483647;
 c.globalAlpha=alpha;c.globalCompositeOperation=b==='eraser'?'destination-out':'source-over';c.strokeStyle=c.fillStyle=col;c.lineWidth=W;
 const pts=[];for(let i=0;i<p.length;i+=2)pts.push([p[i],p[i+1]]);if(pts.length<2)pts.push([p[0]+.1,p[1]]);
@@ -301,9 +303,9 @@ else{c.beginPath();pts.forEach(q=>c.lineTo(...q));c.stroke()}})}
 function canvasIn(letter){let cv=letter.querySelector('canvas.ink');if(!cv){cv=document.createElement('canvas');cv.className='ink';letter.appendChild(cv)}return cv}
 const letter=document.getElementById('letter'),cv=canvasIn(letter);cv.id='drawCanvas';
 const redraw=()=>paint(cv,state.strokes);
-const oldUpdate=updateLetter;updateLetter=function(){oldUpdate();redraw()};
+const oldUpdate=updateLetter;updateLetter=function(){oldUpdate();document.getElementById('letter').classList.toggle('selecting',document.querySelector('.tool-tab.active')?.dataset.tab==='select');redraw()};
 new ResizeObserver(redraw).observe(letter);
-const oldShow=showRecipient;showRecipient=function(data){state.strokes=[];state.bq=null;oldShow(data);if(state.bouquet)document.getElementById('recipientBouquet').classList.remove('on');const copy=document.getElementById('sharedLetter'),c=canvasIn(copy);c.removeAttribute('id');new ResizeObserver(()=>paint(c,state.strokes)).observe(copy)};
+const oldShow=showRecipient;showRecipient=function(data){state.strokes=[];state.bq=null;state.inkBack=false;state.bqFront=false;oldShow(data);if(state.bouquet)document.getElementById('recipientBouquet').classList.remove('on');const copy=document.getElementById('sharedLetter'),c=canvasIn(copy);c.removeAttribute('id');new ResizeObserver(()=>paint(c,state.strokes)).observe(copy)};
 const bar=document.createElement('div');bar.className='draw-bar';
 bar.innerHTML='<input type="file" id="upFile" accept="image/*" hidden><button class="mini-btn" id="savePic">⬇️ Save as picture</button><span id="drawTools" class="draw-bar">'+Object.keys(BR).map(k=>`<button class="mini-btn${k==='pen'?' active':''}" data-br="${k}">${BR[k][0]}</button>`).join('')+'<label>Colour <input type="color" id="inkColor" value="#b7546a"></label><label>Size <input type="range" id="inkSize" min="2" max="14" value="4"></label><button class="mini-btn" id="inkClear">Clear drawing</button></span>';
 document.getElementById('undo').parentElement.after(bar);
@@ -311,23 +313,36 @@ const q=s=>bar.querySelector(s);
 bar.querySelectorAll('[data-br]').forEach(b=>b.onclick=()=>{brush=b.dataset.br;bar.parentNode.ownerDocument.querySelectorAll('[data-br]').forEach(x=>x.classList.toggle('active',x===b))});
 q('#inkClear').onclick=()=>{snapshot();state.strokes=[];redraw()};
 const pos=e=>{const r=cv.getBoundingClientRect();return[Math.round((e.clientX-r.left)/r.width*1000),Math.round((e.clientY-r.top)/r.width*1000)]};
-cv.onpointerdown=e=>{e.preventDefault();cv.setPointerCapture(e.pointerId);snapshot();cur=[brush,tools.querySelector('#inkColor').value,+tools.querySelector('#inkSize').value,pos(e)];state.strokes=(state.strokes||[]).concat([cur]);redraw()};
+cv.onpointerdown=e=>{e.preventDefault();cv.setPointerCapture(e.pointerId);snapshot();state.inkBack=false;cur=[brush,tools.querySelector('#inkColor').value,+tools.querySelector('#inkSize').value,pos(e)];state.strokes=(state.strokes||[]).concat([cur]);redraw()};
 cv.onpointermove=e=>{if(!cur)return;const[x,y]=pos(e),p=cur[3];if(Math.hypot(x-p[p.length-2],y-p[p.length-1])<5)return;p.push(x,y);redraw()};
 cv.onpointerup=cv.onpointercancel=()=>{cur=null;updateLetter()};
 const tools=q('#drawTools');tools.remove();
-const oldTab=tab;tab=function(name){const up=name==='upload',dr=name==='draw',sel=name==='select';letter.classList.toggle('selecting',sel);oldTab(name);drawing=dr;cv.classList.toggle('on',dr);
-const c=document.getElementById('toolContent');if(sel){c.innerHTML='<div class="section-label">Select and move</div><p class="hint">Drag any flower, photo, drawing line or the flower basket. The words stay in place.</p>';return}if(!up&&!dr)return;
+const oldTab=tab;tab=function(name){const up=name==='upload',dr=name==='draw',sel=name==='select';letter.classList.toggle('selecting',sel);oldTab(name);drawing=dr;cv.classList.toggle('on',dr);redraw();
+const c=document.getElementById('toolContent');if(sel){c.innerHTML='<div class="section-label">Select and move</div><p class="hint">Drag any flower, photo, drawing line or the flower basket. The words stay in place.</p><div class="section-label">Arrange layers</div><p class="hint">Tap something, then move it forward or back.</p><div class="layer-grid"><button class="secondary" data-ly="front">Bring to front</button><button class="secondary" data-ly="up">Forward</button><button class="secondary" data-ly="down">Backward</button><button class="secondary" data-ly="back">Send to back</button></div>';c.querySelectorAll('[data-ly]').forEach(x=>x.onclick=()=>arrange(x.dataset.ly));return}if(!up&&!dr)return;
 if(dr){c.innerHTML='<div class="section-label">Draw on your letter</div><p class="hint">Drawing is on. Draw on the paper or over your pictures. Choose another tool to move stickers again.</p>';c.appendChild(tools)}
-else{c.innerHTML='<div class="section-label">Add your own picture</div><p class="hint">It appears on the letter, where you can drag it.</p><button class="secondary" type="button">Choose image</button>';c.querySelector('button').onclick=()=>q('#upFile').click()}};
+else{showUploads(c)}};
 document.querySelectorAll('[data-tab=upload],[data-tab=draw],[data-tab=select]').forEach(x=>x.onclick=()=>tab(x.dataset.tab));
-q('#upFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const img=new Image();img.onload=()=>{const k=Math.min(1,600/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);snapshot();state.stickers.push({src:c.toDataURL('image/webp',.8),x:30,y:35,size:160,rot:0});state.selected=state.stickers.length-1;updateLetter();selectionUI();URL.revokeObjectURL(img.src)};img.onerror=()=>toast('That picture could not be opened.');img.src=URL.createObjectURL(f);e.target.value=''};
+let library=[];try{library=JSON.parse(localStorage.getItem('petalUploads'))||[]}catch(e){}
+const keep=()=>{try{localStorage.setItem('petalUploads',JSON.stringify(library))}catch(e){toast('Storage is full, so new pictures may not be saved after you leave.')}};
+function showUploads(c){c.innerHTML='<div class="section-label">Your pictures</div><p class="hint">Tap a picture to stick it on your letter.</p><button class="secondary" type="button">Upload a picture</button><div class="up-grid"></div>';c.querySelector('button').onclick=()=>q('#upFile').click();
+library.forEach((src,i)=>{const d=document.createElement('div');d.innerHTML='<button type="button" aria-label="Add this picture"><img alt=""></button><button type="button" class="del" aria-label="Delete this picture">×</button>';d.querySelector('img').src=src;
+d.firstChild.onclick=()=>{snapshot();state.stickers.push({src,x:30,y:35,size:150,rot:0});state.selected=state.stickers.length-1;updateLetter();selectionUI()};
+d.lastChild.onclick=()=>{library.splice(i,1);keep();showUploads(c)};c.querySelector('.up-grid').appendChild(d)})}
+q('#upFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const img=new Image();img.onload=()=>{const k=Math.min(1,600/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);library.unshift(c.toDataURL('image/webp',.8));library=library.slice(0,12);keep();tab('upload');URL.revokeObjectURL(img.src)};img.onerror=()=>toast('That picture could not be opened.');img.src=URL.createObjectURL(f);e.target.value=''};
 q('#savePic').onclick=async()=>{if(!window.htmlToImage){toast('Saving is not ready. Check your internet and reload.');return}const sel=state.selected;state.selected=null;updateLetter();try{const url=await htmlToImage.toPng(letter,{pixelRatio:2});const a=document.createElement('a');a.href=url;a.download='my-letter.png';a.click()}catch(e){toast('Could not save the picture on this browser.')}state.selected=sel;updateLetter()};
-let mv=null;
-letter.addEventListener('pointerdown',e=>{if(!letter.classList.contains('selecting'))return;const[x,y]=pos(e),list=state.strokes||[];let item=null;
+let mv=null,pick=null;
+function arrange(how){const up=how==='front'||how==='up';if(!pick){toast('Tap a flower, picture, line or the basket first.');return}
+if(pick.t==='b'){snapshot();state.bqFront=up}else{const list=pick.t==='s'?state.stickers:state.strokes||[],i=pick.i;if(!list[i])return;snapshot();
+const j=how==='front'?list.length-1:how==='back'?0:Math.max(0,Math.min(list.length-1,i+(up?1:-1)));
+if(pick.t==='k'&&(how==='front'||how==='back'||j===i))state.inkBack=!up;
+list.splice(j,0,list.splice(i,1)[0]);pick.i=j;if(pick.t==='s')state.selected=j}
+updateLetter();selectionUI()}
+letter.addEventListener('pointerdown',e=>{if(!letter.classList.contains('selecting'))return;const[x,y]=pos(e),list=state.strokes||[];let item=null;const placed=e.target.closest('.placed');if(placed)pick={t:'s',i:[...letter.querySelectorAll('.placed')].indexOf(placed)};
+if(placed&&state.inkBack)return;
 for(let i=list.length-1;i>=0&&!item;i--){const[b,,size,p]=list[i];if(b==='eraser')continue;const reach=size*BR[b][1]+10;
 for(let k=0;k<p.length;k+=2){const ax=p[k],ay=p[k+1],bx=k+2<p.length?p[k+2]:ax,by=k+2<p.length?p[k+3]:ay,dx=bx-ax,dy=by-ay,t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1)));if(Math.hypot(x-ax-t*dx,y-ay-t*dy)<reach){item={i,from:p.slice()};break}}}
 if(!item&&e.target.closest('.preview-bouquet'))item={from:(state.bq||[0,0]).slice()};
-if(!item)return;e.preventDefault();e.stopPropagation();letter.setPointerCapture(e.pointerId);mv={...item,x,y}},true);
+if(!item)return;pick=item.i===undefined?{t:'b'}:{t:'k',i:item.i};e.preventDefault();e.stopPropagation();letter.setPointerCapture(e.pointerId);mv={...item,x,y}},true);
 letter.addEventListener('pointermove',e=>{if(!mv)return;const[x,y]=pos(e),dx=x-mv.x,dy=y-mv.y;if(!mv.moved){if(!dx&&!dy)return;snapshot();mv.moved=true}const moved=mv.from.map((v,k)=>v+(k%2?dy:dx));if(mv.i===undefined)state.bq=moved;else state.strokes[mv.i][3]=moved;redraw()});
 ['pointerup','pointercancel'].forEach(n=>letter.addEventListener(n,()=>{mv=null}));
 redraw();
