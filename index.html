@@ -240,10 +240,10 @@ const short=n=>n.startsWith('https:')?n.replace('https://res.cloudinary.com/','^
 const long=n=>n.startsWith('^')?'https://res.cloudinary.com/'+n.slice(1):n.replace(/^~/,'botanical-').replace(/^!/,'flower-')+'.png';
 function pack(data){const o={};for(const k in data){if(k!=='selected'&&JSON.stringify(data[k])!==JSON.stringify(DEFAULTS[k]))o[k]=data[k]}
 if(o.strokes&&!o.strokes.length)delete o.strokes;
-if(o.stickers)o.stickers=o.stickers.map(s=>[short(s.src),Math.round(s.x*10)/10,Math.round(s.y*10)/10,Math.round(s.size),Math.round(s.rot)]);
+if(o.stickers)o.stickers=o.stickers.map(s=>[short(s.src),Math.round(s.x*10)/10,Math.round(s.y*10)/10,Math.round(s.size),Math.round(s.rot),...(s.shape?[s.shape]:[])]);
 if(o.bouquetFlowers)o.bouquetFlowers=o.bouquetFlowers.map(short);return o}
 function unpack(o){const d=Object.assign(JSON.parse(JSON.stringify(DEFAULTS)),o);
-if(o.stickers)d.stickers=o.stickers.map(([n,x,y,size,rot])=>({src:long(n),x,y,size,rot}));
+if(o.stickers)d.stickers=o.stickers.map(([n,x,y,size,rot,shape])=>({src:long(n),x,y,size,rot,shape}));
 if(o.bouquetFlowers)d.bouquetFlowers=o.bouquetFlowers.map(long);return d}
 async function encodeState(){const bytes=new TextEncoder().encode(JSON.stringify(pack(dataForShare())));return b64u(await pipe(bytes,new CompressionStream('deflate-raw')))}
 async function decodeShort(str){try{const bytes=await pipe(unb64u(str),new DecompressionStream('deflate-raw'));return unpack(JSON.parse(new TextDecoder().decode(bytes)))}catch(e){return null}}
@@ -284,6 +284,11 @@ init();
 #letter #drawCanvas.on{pointer-events:auto;touch-action:none;cursor:crosshair}
 .letter-stickers{z-index:10}.selecting{touch-action:none;cursor:move}.selecting .preview-bouquet{pointer-events:auto;touch-action:none;cursor:grab}
 .up-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}.up-grid div{position:relative}.up-grid button{width:100%;border:1px solid #e8dfd4;border-radius:10px;background:#fffdf8;padding:4px}.up-grid img{width:100%;height:64px;object-fit:contain}.up-grid .del{position:absolute;top:-4px;right:-4px;width:20px;height:20px;padding:0;border-radius:50%}.layer-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.placed.sh img{object-fit:cover}.sh-rounded img{border-radius:18%}.sh-circle img,.sh-oval img{border-radius:50%}.sh-arch img{border-radius:999px 999px 8px 8px}
+.sh-heart img{clip-path:polygon(50% 100%,15% 70%,2% 48%,0 30%,6% 14%,18% 4%,30% 2%,42% 8%,50% 20%,58% 8%,70% 2%,82% 4%,94% 14%,100% 30%,98% 48%,85% 70%)}
+.sh-star img{clip-path:polygon(50% 0,63% 34%,100% 36%,71% 59%,81% 95%,50% 74%,19% 95%,29% 59%,0 36%,37% 34%)}
+.sh-hexagon img{clip-path:polygon(25% 3%,75% 3%,100% 50%,75% 97%,25% 97%,0 50%)}.sh-diamond img{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.placed.sh-polaroid{background:#fff;padding:7px 7px 24px;box-sizing:border-box;box-shadow:0 4px 12px #0003}
 .draw-bar{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;margin-top:14px;font-size:11px}
 .draw-bar button.active{border:2px solid #bd8790}
 </style>
@@ -318,16 +323,21 @@ cv.onpointermove=e=>{if(!cur)return;const[x,y]=pos(e),p=cur[3];if(Math.hypot(x-p
 cv.onpointerup=cv.onpointercancel=()=>{cur=null;updateLetter()};
 const tools=q('#drawTools');tools.remove();
 const oldTab=tab;tab=function(name){const up=name==='upload',dr=name==='draw',sel=name==='select';letter.classList.toggle('selecting',sel);oldTab(name);drawing=dr;cv.classList.toggle('on',dr);redraw();
-const c=document.getElementById('toolContent');if(sel){c.innerHTML='<div class="section-label">Select and move</div><p class="hint">Drag any flower, photo, drawing line or the flower basket. The words stay in place.</p><div class="section-label">Arrange layers</div><p class="hint">Tap something, then move it forward or back.</p><div class="layer-grid"><button class="secondary" data-ly="front">Bring to front</button><button class="secondary" data-ly="up">Forward</button><button class="secondary" data-ly="down">Backward</button><button class="secondary" data-ly="back">Send to back</button></div>';c.querySelectorAll('[data-ly]').forEach(x=>x.onclick=()=>arrange(x.dataset.ly));return}if(!up&&!dr)return;
+const c=document.getElementById('toolContent');if(sel){c.innerHTML='<div class="section-label">Select and move</div><p class="hint">Drag any flower, photo, drawing line or the flower basket. The words stay in place.</p><div class="section-label">Arrange layers</div><p class="hint">Tap something, then move it forward or back.</p><div class="layer-grid"><button class="secondary" data-ly="front">Bring to front</button><button class="secondary" data-ly="up">Forward</button><button class="secondary" data-ly="down">Backward</button><button class="secondary" data-ly="back">Send to back</button></div>';c.querySelectorAll('[data-ly]').forEach(x=>x.onclick=()=>arrange(x.dataset.ly));shapeBar(c);return}if(!up&&!dr)return;
 if(dr){c.innerHTML='<div class="section-label">Draw on your letter</div><p class="hint">Drawing is on. Draw on the paper or over your pictures. Choose another tool to move stickers again.</p>';c.appendChild(tools)}
 else{showUploads(c)}};
 document.querySelectorAll('[data-tab=upload],[data-tab=draw],[data-tab=select]').forEach(x=>x.onclick=()=>tab(x.dataset.tab));
+const SHAPES={original:'Original',square:'Square',rounded:'Rounded',circle:'Circle',oval:'Oval',heart:'Heart',arch:'Arch',star:'Star',hexagon:'Hexagon',diamond:'Diamond',polaroid:'Polaroid'};
+const isPhoto=s=>!!s&&/^(data:|https:)/.test(s.src);
+const oldStickers=renderStickers;renderStickers=function(){oldStickers();const els=document.querySelectorAll('#letter .placed');state.stickers.forEach((s,i)=>{if(!els[i]||!isPhoto(s)||!SHAPES[s.shape]||s.shape==='original')return;els[i].classList.add('sh','sh-'+s.shape);els[i].style.height=(s.shape==='oval'||s.shape==='arch'?s.size*1.25:s.shape==='polaroid'?s.size*1.15:s.size)+'px'})};
+function shapeBar(c){const d=document.createElement('div');d.innerHTML='<div class="section-label" style="margin-top:14px">Photo frame</div><p class="hint">Tap a photo on your letter, then pick a shape.</p><div class="layer-grid">'+Object.entries(SHAPES).map(([k,n])=>`<button class="secondary" type="button" data-shape="${k}">${n}</button>`).join('')+'</div>';
+d.querySelectorAll('[data-shape]').forEach(b=>b.onclick=()=>{const s=state.stickers[state.selected];if(!isPhoto(s)){toast('Tap one of your photos on the letter first.');return}snapshot();s.shape=b.dataset.shape;updateLetter();selectionUI()});c.appendChild(d)}
 let library=[];try{library=JSON.parse(localStorage.getItem('petalUploads'))||[]}catch(e){}
 const keep=()=>{try{localStorage.setItem('petalUploads',JSON.stringify(library))}catch(e){toast('Storage is full, so new pictures may not be saved after you leave.')}};
 function showUploads(c){c.innerHTML='<div class="section-label">Your pictures</div><p class="hint">Tap a picture to stick it on your letter.</p><button class="secondary" type="button">Upload a picture</button><div class="up-grid"></div>';c.querySelector('button').onclick=()=>q('#upFile').click();
 library.forEach((src,i)=>{const d=document.createElement('div');d.innerHTML='<button type="button" aria-label="Add this picture"><img alt=""></button><button type="button" class="del" aria-label="Delete this picture">×</button>';d.querySelector('img').src=src;
 d.firstChild.onclick=()=>{snapshot();state.stickers.push({src,x:30,y:35,size:150,rot:0});state.selected=state.stickers.length-1;updateLetter();selectionUI()};
-d.lastChild.onclick=()=>{library.splice(i,1);keep();showUploads(c)};c.querySelector('.up-grid').appendChild(d)})}
+d.lastChild.onclick=()=>{library.splice(i,1);keep();showUploads(c)};c.querySelector('.up-grid').appendChild(d)});shapeBar(c)}
 q('#upFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const img=new Image();img.onload=()=>{const k=Math.min(1,600/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);library.unshift(c.toDataURL('image/webp',.8));library=library.slice(0,12);keep();tab('upload');URL.revokeObjectURL(img.src)};img.onerror=()=>toast('That picture could not be opened.');img.src=URL.createObjectURL(f);e.target.value=''};
 q('#savePic').onclick=async()=>{if(!window.htmlToImage){toast('Saving is not ready. Check your internet and reload.');return}const sel=state.selected;state.selected=null;updateLetter();try{const url=await htmlToImage.toPng(letter,{pixelRatio:2});const a=document.createElement('a');a.href=url;a.download='my-letter.png';a.click()}catch(e){toast('Could not save the picture on this browser.')}state.selected=sel;updateLetter()};
 let mv=null,pick=null;
