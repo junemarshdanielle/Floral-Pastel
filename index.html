@@ -237,7 +237,7 @@ const b64u=bytes=>{let bin='';bytes.forEach(b=>bin+=String.fromCharCode(b));retu
 const unb64u=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
 const pipe=async(bytes,stream)=>new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
 const short=n=>n.startsWith('https:')?n.replace('https://res.cloudinary.com/','^'):n.replace(/\.png$/,'').replace(/^botanical-/,'~').replace(/^flower-/,'!');
-const long=n=>n.startsWith('^')?'https://res.cloudinary.com/'+n.slice(1):n.replace(/^~/,'botanical-').replace(/^!/,'flower-')+'.png';
+const long=n=>n.startsWith('^')?'https://res.cloudinary.com/'+n.slice(1):n.startsWith('https:')?n:n.replace(/^~/,'botanical-').replace(/^!/,'flower-')+'.png';
 // keep only the points that shape a line, then store the small steps between them
 function thin(p,tol){const pts=[];for(let i=0;i<p.length;i+=2)pts.push([p[i],p[i+1]]);
 const run=a=>{if(a.length<3)return a;const[x1,y1]=a[0],[x2,y2]=a[a.length-1],dx=x2-x1,dy=y2-y1;let far=0,at=0;for(let i=1;i<a.length-1;i++){const[x,y]=a[i],t=Math.max(0,Math.min(1,((x-x1)*dx+(y-y1)*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(x-x1-t*dx,y-y1-t*dy);if(d>far){far=d;at=i}}return far>tol?run(a.slice(0,at+1)).slice(0,-1).concat(run(a.slice(at))):[a[0],a[a.length-1]]};return run(pts)}
@@ -370,6 +370,100 @@ if(!item)return;pick=item.i===undefined?{t:'b'}:{t:'k',i:item.i};e.preventDefaul
 letter.addEventListener('pointermove',e=>{if(!mv)return;const[x,y]=pos(e),dx=x-mv.x,dy=y-mv.y;if(!mv.moved){if(!dx&&!dy)return;snapshot();mv.moved=true}const moved=mv.from.map((v,k)=>v+(k%2?dy:dx));if(mv.i===undefined)state.bq=moved;else state.strokes[mv.i][3]=moved;redraw()});
 ['pointerup','pointercancel'].forEach(n=>letter.addEventListener(n,()=>{mv=null}));
 redraw();
+})();
+</script>
+
+<style>
+.pp{border:1px solid var(--line);border-radius:18px;background:var(--paper);color:var(--ink);padding:30px;width:min(92vw,400px);max-height:88vh;box-shadow:var(--shadow);text-align:center}
+.pp::backdrop{background:rgba(57,52,47,.45);backdrop-filter:blur(6px)}
+.pp h3{font:26px 'DM Serif Display',serif;margin:0 0 6px}.pp p{color:var(--muted);font-size:12px;line-height:1.6}
+.pp input{width:100%;margin:5px 0;padding:11px;border:1px solid var(--line);border-radius:9px;background:transparent;color:inherit}
+.pp .primary,.pp .secondary{width:100%;margin-top:8px}
+.pp-row{display:flex;gap:6px;align-items:center;margin-top:8px;text-align:left}.pp-row>:first-child{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit}
+.pp details{text-align:left;margin-top:10px}.pp summary{cursor:pointer;font:17px 'DM Serif Display',serif}
+@media(max-width:760px){.top-links .theme-picker select{max-width:80px}.top-links .mini-btn{padding:6px}}
+</style>
+<dialog class="pp" id="ppAuth"></dialog><dialog class="pp" id="ppBox"></dialog>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+(()=>{
+// Paste your two Supabase values between the quotes
+const SUPA_URL='=https://fwlhuigwburlxjsyhmwe.supabase.co';
+const SUPA_KEY='sb_publishable_eIq-JZU-O9l9-VI-jiWByw_fcJyOLvc';
+const db=SUPA_URL&&SUPA_KEY&&window.supabase?supabase.createClient(SUPA_URL,SUPA_KEY):null;
+const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){toast('This browser’s storage is full.');return false}};
+const auth=$('#ppAuth'),box=$('#ppBox'),note=$('#toast');
+[auth,box].forEach(d=>d.addEventListener('close',()=>document.body.appendChild(note)));
+let user=null,canSave=true,folders=read('petalFolders',[]),links=read('petalLinks',[]);
+
+const nav=$('.top-links');
+const mk=(t,f)=>{const b=document.createElement('button');b.className='mini-btn';b.textContent=t;b.onclick=f;nav.appendChild(b);return b};
+mk('My folders',()=>openFolders());mk('My links',()=>openLinks());
+const who=mk('Log in',()=>user?db.auth.signOut():welcome());
+
+function welcome(){
+ document.body.appendChild(note);
+ auth.innerHTML='<h3>Welcome to petal & paper</h3><p>Keep your letters safe in your own folders.</p><button class="primary" data-a="in">Log in</button><button class="secondary" data-a="google">Continue with Google</button><button class="secondary" data-a="up">Sign up with email</button><button class="secondary" data-a="guest">Continue without logging in</button>';
+ auth.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{if(b.dataset.a==='google'){if(!db){toast('Accounts are not set up yet.');return}db.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}}).then(({error})=>{if(error)toast(error.message)})}else if(b.dataset.a==='guest'){write('petalGuest',1);auth.close()}else form(b.dataset.a==='up')});
+ if(!auth.open)auth.showModal();auth.appendChild(note);
+}
+function form(isNew){
+ document.body.appendChild(note);
+ auth.innerHTML=`<h3>${isNew?'Create your account':'Welcome back'}</h3><form><input type="email" placeholder="Email" autocomplete="email" required><input type="password" placeholder="Password" minlength="8" autocomplete="${isNew?'new-password':'current-password'}" required><button class="primary">${isNew?'Sign up':'Log in'}</button></form><p id="ppMsg" role="status"></p><button class="secondary">Back</button>`;
+ auth.querySelector('.secondary').onclick=welcome;
+ auth.querySelector('form').onsubmit=async e=>{e.preventDefault();const m=$('#ppMsg');
+  if(!db){m.textContent='Accounts are not set up yet. You can continue without logging in.';return}
+  const [email,password]=[...e.target.querySelectorAll('input')].map(i=>i.value);
+  m.textContent='One moment…';
+  const {data,error}=await db.auth[isNew?'signUp':'signInWithPassword']({email,password});
+  if(error)m.textContent=error.message;else if(!data.session)m.textContent='Check your email to confirm your account, then log in.';else auth.close();
+ };
+}
+async function persist(){
+ if(!user)return write('petalFolders',folders);
+ if(!canSave){toast('Your folders did not load, so nothing was saved. Reload and try again.');return false}
+ const {error}=await db.from('folders').upsert({user_id:user.id,data:folders});
+ if(error)toast('Could not save to your account.');return !error;
+}
+if(db)db.auth.onAuthStateChange((ev,session)=>setTimeout(async()=>{
+ const next=session?session.user:null;if((next&&next.id)===(user&&user.id))return;
+ user=next;who.textContent=user?'Log out':'Log in';box.close();
+ canSave=true;folders=user?[]:read('petalFolders',[]);
+ if(!user)return;
+ auth.close();
+ const {data,error}=await db.from('folders').select('data').maybeSingle();
+ if(error){canSave=false;toast('Could not load your folders.');return}
+ if(data)folders=data.data;else{folders=read('petalFolders',[]);persist()}
+}));
+
+function row(parent,label,buttons){
+ const d=document.createElement('div');d.className='pp-row';const s=document.createElement('span');s.textContent=label;d.appendChild(s);
+ buttons.forEach(([t,f])=>{const b=document.createElement('button');b.className='mini-btn';b.textContent=t;b.onclick=f;d.appendChild(b)});parent.appendChild(d);
+}
+function shell(title,info,extra){
+ document.body.appendChild(note);
+ box.innerHTML=`<h3>${title}</h3><p>${info}</p>${extra}<div></div><button class="secondary" data-x>Close</button>`;
+ box.querySelector('[data-x]').onclick=()=>box.close();if(!box.open)box.showModal();box.appendChild(note);return box.querySelector('div');
+}
+function openFolders(){
+ const list=shell('My folders',user?'Saved to your account.':'Saved on this device only.','<input placeholder="New folder name" maxlength="40"><button class="primary">Create folder</button>');
+ box.querySelector('.primary').onclick=async()=>{const n=box.querySelector('input').value.trim();if(!n)return;folders.push({name:n,works:[]});await persist();openFolders()};
+ folders.forEach((f,i)=>{
+  const d=document.createElement('details');d.open=true;const s=document.createElement('summary');s.textContent='🗂 '+f.name;d.appendChild(s);list.appendChild(d);
+  f.works.forEach((w,j)=>row(d,w.name,[['Open',()=>{box.close();showStudio();snapshot();restore(JSON.stringify(w.data))}],['Delete',async()=>{if(confirm('Delete this letter?')){f.works.splice(j,1);await persist();openFolders()}}]]));
+  row(d,'',[['Save current letter here',async()=>{const name=prompt('Name this letter',state.title);if(!name)return;f.works.push({name,data:JSON.parse(JSON.stringify(dataForShare()))});if(await persist())toast('Saved to '+f.name);else f.works.pop();openFolders()}],['Delete folder',async()=>{if(confirm('Delete this folder and its letters?')){folders.splice(i,1);await persist();openFolders()}}]]);
+ });
+}
+const https=v=>{try{const u=new URL(v.trim());return u.protocol==='https:'?u.href:null}catch(e){return null}};
+function openLinks(){
+ const list=shell('My links','Save your Pinterest boards or OneDrive folders, or add a picture by its image address.','<input id="ppUrl" placeholder="Paste an https link"><button class="primary" id="ppKeep">Save link</button><button class="secondary" id="ppImg">Add as picture to letter</button><div class="pp-row"><a class="mini-btn" href="https://www.pinterest.com" target="_blank" rel="noopener">Open Pinterest</a><a class="mini-btn" href="https://onedrive.live.com" target="_blank" rel="noopener">Open OneDrive</a></div>');
+ const get=()=>{const u=https($('#ppUrl').value);if(!u)toast('Paste a link that starts with https://');return u};
+ $('#ppKeep').onclick=()=>{const u=get();if(u){links.push(u);write('petalLinks',links);openLinks()}};
+ $('#ppImg').onclick=()=>{const u=get();if(!u)return;const img=new Image();img.onload=()=>{box.close();showStudio();snapshot();state.stickers.push({src:u,x:30,y:35,size:150,rot:0});updateLetter()};img.onerror=()=>toast('That is not a direct image link. Use “Copy image address”.');img.src=u};
+ links.forEach((u,i)=>row(list,u,[['Open',()=>window.open(u,'_blank','noopener')],['Remove',()=>{links.splice(i,1);write('petalLinks',links);openLinks()}]]));
+}
+if(!location.hash.startsWith('#l')&&!read('petalGuest',0))setTimeout(async()=>{if(!db||!(await db.auth.getSession()).data.session)welcome()},0);
 })();
 </script>
 </body></html>
