@@ -237,7 +237,7 @@ const b64u=bytes=>{let bin='';bytes.forEach(b=>bin+=String.fromCharCode(b));retu
 const unb64u=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
 const pipe=async(bytes,stream)=>new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
 const short=n=>n.startsWith('https:')?n.replace('https://res.cloudinary.com/','^'):n.replace(/\.png$/,'').replace(/^botanical-/,'~').replace(/^flower-/,'!');
-const long=n=>n.startsWith('^')?'https://res.cloudinary.com/'+n.slice(1):n.startsWith('https:')?n:n.replace(/^~/,'botanical-').replace(/^!/,'flower-')+'.png';
+const long=n=>n.startsWith('txt:')?n:n.startsWith('^')?'https://res.cloudinary.com/'+n.slice(1):n.startsWith('https:')?n:n.replace(/^~/,'botanical-').replace(/^!/,'flower-')+'.png';
 // keep only the points that shape a line, then store the small steps between them
 function thin(p,tol){const pts=[];for(let i=0;i<p.length;i+=2)pts.push([p[i],p[i+1]]);
 const run=a=>{if(a.length<3)return a;const[x1,y1]=a[0],[x2,y2]=a[a.length-1],dx=x2-x1,dy=y2-y1;let far=0,at=0;for(let i=1;i<a.length-1;i++){const[x,y]=a[i],t=Math.max(0,Math.min(1,((x-x1)*dx+(y-y1)*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(x-x1-t*dx,y-y1-t*dy);if(d>far){far=d;at=i}}return far>tol?run(a.slice(0,at+1)).slice(0,-1).concat(run(a.slice(at))):[a[0],a[a.length-1]]};return run(pts)}
@@ -334,7 +334,7 @@ const c=document.getElementById('toolContent');if(sel){c.innerHTML='<div class="
 if(dr){c.innerHTML='<div class="section-label">Draw on your letter</div><p class="hint">Drawing is on. Draw on the paper or over your pictures. Choose another tool to move stickers again.</p>';c.appendChild(tools)}
 else{showUploads(c)}};
 document.querySelectorAll('[data-tab=upload],[data-tab=draw],[data-tab=select]').forEach(x=>x.onclick=()=>tab(x.dataset.tab));
-const SHAPES={original:'Original',square:'Square',rounded:'Rounded',circle:'Circle',oval:'Oval',heart:'Heart',arch:'Arch',star:'Star',hexagon:'Hexagon',diamond:'Diamond',polaroid:'Polaroid'};
+const SHAPES={original:'Original',square:'Square',rounded:'Rounded',circle:'Circle',oval:'Oval',heart:'Heart',arch:'Arch',star:'Star',hexagon:'Hexagon',diamond:'Diamond',polaroid:'Polaroid'};window.SHAPES=SHAPES;
 const isPhoto=s=>!!s&&/^(data:|https:)/.test(s.src);
 const oldStickers=renderStickers;renderStickers=function(){oldStickers();const els=document.querySelectorAll('#letter .placed');state.stickers.forEach((s,i)=>{if(!els[i]||!isPhoto(s)||!SHAPES[s.shape]||s.shape==='original')return;els[i].classList.add('sh','sh-'+s.shape);els[i].style.height=(s.shape==='oval'||s.shape==='arch'?s.size*1.25:s.shape==='polaroid'?s.size*1.15:s.size)+'px'})};
 function shapeBar(c){const d=document.createElement('div');d.innerHTML='<div class="section-label" style="margin-top:14px">Photo frame</div><p class="hint">Tap a photo on your letter, then pick a shape.</p><div class="layer-grid">'+Object.entries(SHAPES).map(([k,n])=>`<button class="secondary" type="button" data-shape="${k}">${n}</button>`).join('')+'</div>';
@@ -489,6 +489,51 @@ function extend(){
 }
 new MutationObserver(extend).observe($('#studio'),{childList:true,subtree:true});extend();cut();
 if(!location.hash){const h=document.createElement('section');h.id='ppHome';h.innerHTML='<div><span class="eyebrow">Welcome</span><h1>petal &amp; <i>paper</i></h1><p>Pretty stationery for the words you have been meaning to say. Pick a paper, add your flowers and photos, and send something lovely.</p><button class="primary">Come on in ✿</button></div>';document.body.appendChild(h);h.querySelector('button').onclick=()=>{h.remove();dispatchEvent(new Event('pp-enter'))}}
+})();
+</script>
+<style>
+.tb{width:100%;box-sizing:border-box;display:flex;align-items:center;justify-content:center;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.35;padding:12% 10%;min-height:2.6em;color:#594b43;background:#fffaf0;border:1.5px solid #b8978a}
+.tb-none{background:none;border:0}.tb-rounded{border-radius:22px}.tb-oval{border-radius:50%;padding:18% 14%}.tb-arch{border-radius:999px 999px 10px 10px;padding-top:28%}.tb-note{background:#f7e8b9;border:0;box-shadow:2px 6px 12px #0002}.tb-stitch{border:2px dashed #c98591;outline:6px solid #fffaf0;margin:6px}.tb-bubble{border-radius:30px 30px 30px 2px}.tb-ticket{border:3px double #796255;clip-path:polygon(8% 0,92% 0,100% 18%,100% 82%,92% 100%,8% 100%,0 82%,0 18%)}.tb-banner{background:#f0d9dc;border:0;clip-path:polygon(0 0,100% 0,92% 50%,100% 100%,0 100%,8% 50%)}.tb-tag{border:0;background:#e3c9a3;clip-path:polygon(14% 0,100% 0,100% 100%,14% 100%,0 50%);padding-left:18%}
+.subtabs{display:flex;gap:5px;margin-bottom:10px}.subtabs button{flex:1}.subtabs .on{background:#765e52;color:#fff}.xg{max-height:380px;overflow:auto}.xg h4{font:16px 'DM Serif Display',serif;margin:10px 0 6px}.xg .sticker-grid{max-height:none}.xg img{max-width:100%;max-height:100%;object-fit:contain}
+</style>
+<script>
+(()=>{
+const SETS={"flower": 37, "scrap": 64, "mix": 69, "envelope": 20, "washi": 32, "vase": 12, "stamp": 101};
+const TABS={Flowers:[['flower','More flowers']],Stickers:[['washi','Washi tape'],['scrap','Vintage scraps'],['mix','Scrapbook'],['envelope','Envelopes & post'],['vase','Flower vases']],Stamps:[['stamp','Stamps']]};
+const add=(src,size)=>{snapshot();state.stickers.push({src,x:25,y:35,size,rot:0});state.selected=state.stickers.length-1;updateLetter();selectionUI()};
+function show(c,name){
+ const grid=c.querySelector(':scope > .sticker-grid'),rand=$('#randomFlower');
+ c.querySelectorAll('.subtabs button').forEach(b=>b.classList.toggle('on',b.textContent===name));
+ [grid,rand].forEach(e=>e.style.display=name==='Flowers'?'':'none');
+ const x=c.querySelector('.xg');x.innerHTML='';
+ TABS[name].forEach(([k,title])=>{x.insertAdjacentHTML('beforeend','<h4>'+title+'</h4><div class="sticker-grid"></div>');const g=x.lastChild;
+  for(let i=1;i<=SETS[k];i++){const b=document.createElement('button');b.className='sticker-option';b.type='button';b.setAttribute('aria-label',title+' '+i);b.innerHTML=`<img loading="lazy" src="assets/x-${k}-${i}.png" alt="">`;b.onclick=()=>add(`x-${k}-${i}.png`,k==='washi'||k==='scrap'?150:100);g.appendChild(b)}});
+}
+function enhance(){
+ const rand=$('#randomFlower');if(!rand||document.querySelector('.subtabs'))return;
+ const c=rand.parentElement,bar=document.createElement('div');bar.className='subtabs';
+ Object.keys(TABS).forEach(n=>{const b=document.createElement('button');b.type='button';b.className='mini-btn';b.textContent=n;b.onclick=()=>show(c,n);bar.appendChild(b)});
+ const x=document.createElement('div');x.className='xg';c.prepend(bar);rand.after(x);show(c,'Flowers');
+}
+new MutationObserver(enhance).observe($('#studio'),{childList:true,subtree:true});enhance();
+
+const BOX={rect:'Rectangle',rounded:'Rounded',oval:'Oval',arch:'Arch',bubble:'Speech bubble',note:'Sticky note',stitch:'Stitched',ticket:'Ticket',banner:'Ribbon banner',tag:'Tag',none:'No box'};
+const parts=src=>{const [,shape,font,text]=src.split(':');let t='';try{t=decodeURIComponent(text)}catch(e){}return{shape:BOX[shape]?shape:'rect',font:decodeURIComponent(font),text:t}};
+const make=p=>`txt:${p.shape}:${encodeURIComponent(p.font)}:${encodeURIComponent(p.text)}`;
+const sel=()=>{const s=state.stickers[state.selected];return s&&s.src.startsWith('txt:')?s:null};
+const prev=renderStickers;renderStickers=function(){prev();const els=document.querySelectorAll('#letter .placed');state.stickers.forEach((s,i)=>{if(!els[i]||!s.src.startsWith('txt:'))return;const p=parts(s.src),d=document.createElement('div');d.className='tb tb-'+p.shape;d.textContent=p.text;d.style.fontFamily=`'${p.font.replace(/['"\\]/g,'')}',serif`;d.style.fontSize=Math.max(9,s.size/11)+'px';els[i].style.height='auto';els[i].querySelector('img').replaceWith(d)})};
+function textPanel(){
+ const c=$('#toolContent'),cur=sel(),p=cur?parts(cur.src):{text:''};
+ c.innerHTML='<div class="section-label">Add a text box</div><p class="hint">Pick a shape to add a box. To edit one, tap it on the letter, then tap “Text boxes” again. Use the size and rotate buttons to adjust it.</p><div class="control"><textarea rows="3" placeholder="Write something lovely"></textarea></div><div class="layer-grid"></div>';
+ const t=c.querySelector('textarea');t.value=p.text;
+ t.oninput=()=>{const s=sel();if(s){s.src=make({...parts(s.src),text:t.value});updateLetter()}};
+ Object.entries(BOX).forEach(([k,n])=>{const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent=n;b.onclick=()=>{const s=sel();if(s){snapshot();s.src=make({...parts(s.src),shape:k});updateLetter()}else{add(make({shape:k,font:state.font,text:t.value||'Your words here'}),180);textPanel()}};c.querySelector('.layer-grid').appendChild(b)});
+ const n=document.createElement('button');n.type='button';n.className='secondary full';n.textContent='Start another box';n.onclick=()=>{state.selected=null;selectionUI();renderStickers();textPanel()};c.appendChild(n);
+}
+const nav=$('.tool-nav'),tb=document.createElement('button');tb.className='tool-tab';tb.innerHTML='<span>T</span> Text boxes';nav.appendChild(tb);
+tb.onclick=()=>{tab('select');nav.querySelectorAll('.tool-tab').forEach(x=>x.classList.toggle('active',x===tb));$('#letter').classList.remove('selecting');textPanel()};
+nav.addEventListener('click',e=>{if(e.target.closest('.tool-tab')!==tb)tb.classList.remove('active')});
+updateLetter();
 })();
 </script>
 </body></html>
