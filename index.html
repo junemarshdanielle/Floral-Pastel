@@ -101,6 +101,8 @@ body[data-theme="colorful"] .topbar{background:rgba(255,248,255,.9);border-color
      <button class="tool-tab" data-tab="words"><span>Aa</span> Words & type</button>
      <button class="tool-tab" data-tab="flowers"><span>❀</span> Flowers & stickers</button>
      <button class="tool-tab" data-tab="layout"><span>▧</span> Finishing touches</button>
+     <button class="tool-tab" data-tab="upload"><span>📷</span> Upload image</button>
+     <button class="tool-tab" data-tab="draw"><span>🎨</span> Draw</button>
     </div>
     <div class="subtle-line"></div>
     <div id="toolContent"></div>
@@ -268,7 +270,7 @@ init();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js"></script>
 <style>
-#drawCanvas,#letter canvas.ink,#recipientLetter canvas.ink{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:5}
+#drawCanvas,#letter canvas.ink,#recipientLetter canvas.ink{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:50}
 #letter #drawCanvas.on{pointer-events:auto;touch-action:none;cursor:crosshair}
 .draw-bar{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;margin-top:14px;font-size:11px}
 .draw-bar button.active{border:2px solid #bd8790}
@@ -293,17 +295,21 @@ const oldUpdate=updateLetter;updateLetter=function(){oldUpdate();redraw()};
 new ResizeObserver(redraw).observe(letter);
 const oldShow=showRecipient;showRecipient=function(data){state.strokes=[];oldShow(data);const copy=document.getElementById('sharedLetter'),c=canvasIn(copy);c.removeAttribute('id');new ResizeObserver(()=>paint(c,state.strokes)).observe(copy)};
 const bar=document.createElement('div');bar.className='draw-bar';
-bar.innerHTML='<button class="mini-btn" id="upBtn">📷 Upload photo</button><input type="file" id="upFile" accept="image/*" hidden><button class="mini-btn" id="drawBtn">🎨 Draw: off</button><button class="mini-btn" id="savePic">⬇️ Save as picture</button><span id="drawTools" hidden class="draw-bar">'+Object.keys(BR).map(k=>`<button class="mini-btn${k==='pen'?' active':''}" data-br="${k}">${BR[k][0]}</button>`).join('')+'<label>Colour <input type="color" id="inkColor" value="#b7546a"></label><label>Size <input type="range" id="inkSize" min="2" max="14" value="4"></label><button class="mini-btn" id="inkClear">Clear drawing</button></span>';
+bar.innerHTML='<input type="file" id="upFile" accept="image/*" hidden><button class="mini-btn" id="savePic">⬇️ Save as picture</button><span id="drawTools" class="draw-bar">'+Object.keys(BR).map(k=>`<button class="mini-btn${k==='pen'?' active':''}" data-br="${k}">${BR[k][0]}</button>`).join('')+'<label>Colour <input type="color" id="inkColor" value="#b7546a"></label><label>Size <input type="range" id="inkSize" min="2" max="14" value="4"></label><button class="mini-btn" id="inkClear">Clear drawing</button></span>';
 document.getElementById('undo').parentElement.after(bar);
 const q=s=>bar.querySelector(s);
-q('#drawBtn').onclick=()=>{drawing=!drawing;cv.classList.toggle('on',drawing);q('#drawTools').hidden=!drawing;q('#drawBtn').textContent='🎨 Draw: '+(drawing?'on':'off')};
-bar.querySelectorAll('[data-br]').forEach(b=>b.onclick=()=>{brush=b.dataset.br;bar.querySelectorAll('[data-br]').forEach(x=>x.classList.toggle('active',x===b))});
+bar.querySelectorAll('[data-br]').forEach(b=>b.onclick=()=>{brush=b.dataset.br;bar.parentNode.ownerDocument.querySelectorAll('[data-br]').forEach(x=>x.classList.toggle('active',x===b))});
 q('#inkClear').onclick=()=>{snapshot();state.strokes=[];redraw()};
 const pos=e=>{const r=cv.getBoundingClientRect();return[Math.round((e.clientX-r.left)/r.width*1000),Math.round((e.clientY-r.top)/r.width*1000)]};
-cv.onpointerdown=e=>{e.preventDefault();cv.setPointerCapture(e.pointerId);snapshot();cur=[brush,q('#inkColor').value,+q('#inkSize').value,pos(e)];state.strokes=(state.strokes||[]).concat([cur]);redraw()};
+cv.onpointerdown=e=>{e.preventDefault();cv.setPointerCapture(e.pointerId);snapshot();cur=[brush,tools.querySelector('#inkColor').value,+tools.querySelector('#inkSize').value,pos(e)];state.strokes=(state.strokes||[]).concat([cur]);redraw()};
 cv.onpointermove=e=>{if(!cur)return;const[x,y]=pos(e),p=cur[3];if(Math.hypot(x-p[p.length-2],y-p[p.length-1])<5)return;p.push(x,y);redraw()};
 cv.onpointerup=cv.onpointercancel=()=>{cur=null;updateLetter()};
-q('#upBtn').onclick=()=>q('#upFile').click();
+const tools=q('#drawTools');tools.remove();
+const oldTab=tab;tab=function(name){const up=name==='upload',dr=name==='draw';oldTab(name);drawing=dr;cv.classList.toggle('on',dr);
+if(!up&&!dr)return;const c=document.getElementById('toolContent');
+if(dr){c.innerHTML='<div class="section-label">Draw on your letter</div><p class="hint">Drawing is on. Draw on the paper or over your pictures. Choose another tool to move stickers again.</p>';c.appendChild(tools)}
+else{c.innerHTML='<div class="section-label">Add your own picture</div><p class="hint">It appears on the letter, where you can drag it.</p><button class="secondary" type="button">📷 Choose image</button>';c.querySelector('button').onclick=()=>q('#upFile').click()}};
+document.querySelectorAll('[data-tab=upload],[data-tab=draw]').forEach(x=>x.onclick=()=>tab(x.dataset.tab));
 q('#upFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const img=new Image();img.onload=()=>{const k=Math.min(1,600/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);snapshot();state.stickers.push({src:c.toDataURL('image/webp',.8),x:30,y:35,size:160,rot:0});state.selected=state.stickers.length-1;updateLetter();selectionUI();URL.revokeObjectURL(img.src)};img.onerror=()=>toast('That picture could not be opened.');img.src=URL.createObjectURL(f);e.target.value=''};
 q('#savePic').onclick=async()=>{if(!window.htmlToImage){toast('Saving is not ready. Check your internet and reload.');return}const sel=state.selected;state.selected=null;updateLetter();try{const url=await htmlToImage.toPng(letter,{pixelRatio:2});const a=document.createElement('a');a.href=url;a.download='my-letter.png';a.click()}catch(e){toast('Could not save the picture on this browser.')}state.selected=sel;updateLetter()};
 redraw();
